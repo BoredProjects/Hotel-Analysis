@@ -1,11 +1,12 @@
 'use client'
 
 import { HotelSummary } from '../types'
-import { useState } from 'react'
-import ChartModal, { type ChartType } from './ChartModal'
+import { useId, useMemo, useState, type ReactNode } from 'react'
+import ChartModal, { HOTEL_COLORS, type ChartType } from './ChartModal'
 
 interface HotelBreakdownProps {
-  summary: HotelSummary;
+  /** One summary shows that hotel; two or more show them side by side. */
+  summaries: HotelSummary[];
 }
 
 const TOOLTIP_HALF_WIDTH = 100; // .tooltip is 200px wide
@@ -32,21 +33,64 @@ const chartMap: Record<string, ChartType> = {
   'Room Mismatch Rate': 'mismatch',
 };
 
-interface BreakdownItemProps {
+const tourIds: Record<string, string> = {
+  'Total Bookings': 'metric-bookings',
+  'Total Revenue': 'metric-revenue',
+};
+
+interface Figure {
   label: string;
-  value: string | number;
+  value: string;
   valueClass?: string;
-  onClick?: () => void;
-  /** Marker the guided tour uses to find this card. */
-  tourId?: string;
 }
 
-function BreakdownItem({ label, value, valueClass, onClick, tourId }: BreakdownItemProps) {
-  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
-  const hasChart = !!chartMap[label];
+/** Formats a hotel's summary into the figures shown on the cards, in display order. */
+function figuresFor(s: HotelSummary): Figure[] {
+  const cancellationRate = percent(s.canceledBookings, s.totalBookings);
+  const mismatchRate = percent(s.roomMismatches, s.totalBookings);
 
-  const handleMouseEnter = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+  return [
+    { label: 'Hotel', value: s.hotel },
+    { label: 'Total Bookings', value: s.totalBookings.toLocaleString(), valueClass: 'highlight-blue' },
+    {
+      label: 'Cancellations',
+      value: `${s.canceledBookings.toLocaleString()} (${cancellationRate.toFixed(1)}%)`,
+      valueClass: cancellationRate > 35 ? 'highlight-red' : cancellationRate > 20 ? '' : 'highlight-green',
+    },
+    { label: 'Total Revenue', value: `$${Number(s.totalRevenue.toFixed(2)).toLocaleString()}`, valueClass: 'highlight-green' },
+    { label: 'Avg Daily Rate', value: `$${s.avgADR.toFixed(2)}` },
+    { label: 'Avg Lead Time', value: `${s.avgLeadTime.toFixed(0)} days` },
+    { label: 'Repeat Guest Rate', value: `${percent(s.repeatGuests, s.totalBookings).toFixed(1)}%` },
+    {
+      label: 'Room Mismatch Rate',
+      value: `${mismatchRate.toFixed(1)}%`,
+      valueClass: mismatchRate > 25 ? 'highlight-red' : '',
+    },
+    { label: 'Top Channel', value: s.topChannel ? `${s.topChannel.name} (${s.topChannel.count})` : '—' },
+    { label: 'Top Countries', value: s.topCountries.map(c => `${c.name} (${c.count})`).join(', ') || '—' },
+    { label: 'Avg Special Requests', value: s.avgSpecialRequests.toFixed(1) },
+    { label: 'Avg Parking Spaces', value: s.avgParkingSpaces.toFixed(2) },
+  ];
+}
+
+interface BreakdownItemProps {
+  label: string;
+  /** Opens this figure's chart. Cards with one are keyboard-focusable buttons. */
+  onOpenChart?: () => void;
+  /** Marker the guided tour uses to find this card. */
+  tourId?: string;
+  children: ReactNode;
+}
+
+function BreakdownItem({ label, onOpenChart, tourId, children }: BreakdownItemProps) {
+  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const descriptionId = useId();
+  const description = descriptions[label];
+  const hasChart = !!onOpenChart;
+
+  // Shown on hover and on keyboard focus.
+  const showTooltip = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
     // Keep the description on screen when the card is near a window edge (e.g. on phones).
     const centerX = rect.left + rect.width / 2;
     const minX = TOOLTIP_HALF_WIDTH + 8;
@@ -57,78 +101,118 @@ function BreakdownItem({ label, value, valueClass, onClick, tourId }: BreakdownI
     });
   };
 
+  const buttonProps = hasChart
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-describedby': description ? descriptionId : undefined,
+        onClick: onOpenChart,
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpenChart();
+          }
+        },
+        onFocus: (e: React.FocusEvent<HTMLDivElement>) => showTooltip(e.currentTarget),
+        onBlur: () => setTooltipPos(null),
+      }
+    : {};
+
   return (
     <div
       className={`breakdown-item ${hasChart ? 'breakdown-item-clickable' : ''}`}
       data-tour={tourId}
-      onMouseEnter={handleMouseEnter}
+      onMouseEnter={e => showTooltip(e.currentTarget)}
       onMouseLeave={() => setTooltipPos(null)}
-      onClick={hasChart ? onClick : undefined}
+      {...buttonProps}
     >
       <span className='breakdown-label'>
-        {label} {hasChart && <span className='chart-indicator'>📊</span>}
+        {label}
+        {hasChart && (
+          <>
+            <span className='chart-indicator' aria-hidden='true'>📊</span>
+            <span className='sr-only'>, opens a chart</span>
+          </>
+        )}
       </span>
-      <span className={`breakdown-value ${valueClass || ''}`}>{value}</span>
-      {tooltipPos && descriptions[label] && (
+      {children}
+
+      {/* Screen readers get the description from here; the visual tooltip is hidden from them.
+          On buttons it is linked with aria-describedby and kept out of the button's name. */}
+      {description && (
+        <span id={descriptionId} className='sr-only' aria-hidden={hasChart ? 'true' : undefined}>
+          {description}
+        </span>
+      )}
+
+      {tooltipPos && description && (
         <div
           className='tooltip'
+          aria-hidden='true'
           style={{
             left: tooltipPos.x,
             top: tooltipPos.y,
             transform: 'translate(-50%, -100%)',
           }}
         >
-          {descriptions[label]}
+          {description}
         </div>
       )}
     </div>
   );
 }
 
-export default function HotelBreakdown({ summary }: HotelBreakdownProps) {
+export default function HotelBreakdown({ summaries }: HotelBreakdownProps) {
   const [activeChart, setActiveChart] = useState<ChartType | null>(null);
+  const series = useMemo(() => summaries.map(s => ({ name: s.hotel, daily: s.daily })), [summaries]);
 
-  if (summary.totalBookings === 0) return <p className='placeholder-text'>No data available</p>;
+  if (summaries.length === 0 || summaries.every(s => s.totalBookings === 0)) {
+    return <p className='placeholder-text'>No data available</p>;
+  }
 
-  // All figures are calculated on the server; this component only formats them.
-  const cancellationNum = percent(summary.canceledBookings, summary.totalBookings);
-  const cancellationRate = cancellationNum.toFixed(1);
-  const repeatGuestRate = percent(summary.repeatGuests, summary.totalBookings).toFixed(1);
-  const mismatchNum = percent(summary.roomMismatches, summary.totalBookings);
-  const roomUpgradeRate = mismatchNum.toFixed(1);
-
-  const totalRevenue = Number(summary.totalRevenue.toFixed(2)).toLocaleString();
-  const avgADR = summary.avgADR.toFixed(2);
-  const avgLeadTime = summary.avgLeadTime.toFixed(0);
-  const avgSpecialRequests = summary.avgSpecialRequests.toFixed(1);
-  const avgParkingSpaces = summary.avgParkingSpaces.toFixed(2);
-
-  const topChannel = summary.topChannel ? `${summary.topChannel.name} (${summary.topChannel.count})` : '—';
-  const topCountries = summary.topCountries.map(c => `${c.name} (${c.count})`).join(', ') || '—';
-
-  const cancellationColor = cancellationNum > 35 ? 'highlight-red' : cancellationNum > 20 ? '' : 'highlight-green';
-  const mismatchColor = mismatchNum > 25 ? 'highlight-red' : '';
+  const comparing = summaries.length > 1;
+  const figureSets = summaries.map(figuresFor);
+  // The Hotel card is redundant when each value is already labelled with its hotel.
+  const figures = figureSets[0].filter(f => !(comparing && f.label === 'Hotel'));
 
   return (
     <>
       <div className='breakdown-grid'>
-        <BreakdownItem label='Hotel' value={summary.hotel} />
-        <BreakdownItem label='Total Bookings' value={summary.totalBookings.toLocaleString()} valueClass='highlight-blue' onClick={() => setActiveChart('bookings')} tourId='metric-bookings' />
-        <BreakdownItem label='Cancellations' value={`${summary.canceledBookings.toLocaleString()} (${cancellationRate}%)`} valueClass={cancellationColor} onClick={() => setActiveChart('cancellations')} />
-        <BreakdownItem label='Total Revenue' value={`$${totalRevenue}`} valueClass='highlight-green' tourId='metric-revenue' />
-        <BreakdownItem label='Avg Daily Rate' value={`$${avgADR}`} />
-        <BreakdownItem label='Avg Lead Time' value={`${avgLeadTime} days`} />
-        <BreakdownItem label='Repeat Guest Rate' value={`${repeatGuestRate}%`} />
-        <BreakdownItem label='Room Mismatch Rate' value={`${roomUpgradeRate}%`} valueClass={mismatchColor} onClick={() => setActiveChart('mismatch')} />
-        <BreakdownItem label='Top Channel' value={topChannel} />
-        <BreakdownItem label='Top Countries' value={topCountries} />
-        <BreakdownItem label='Avg Special Requests' value={avgSpecialRequests} />
-        <BreakdownItem label='Avg Parking Spaces' value={avgParkingSpaces} />
+        {figures.map(figure => {
+          const chart = chartMap[figure.label];
+          return (
+            <BreakdownItem
+              key={figure.label}
+              label={figure.label}
+              onOpenChart={chart ? () => setActiveChart(chart) : undefined}
+              tourId={tourIds[figure.label]}
+            >
+              {comparing ? (
+                <div className='compare-values'>
+                  {summaries.map((s, i) => {
+                    const f = figureSets[i].find(x => x.label === figure.label)!;
+                    return (
+                      <div key={s.hotel} className='compare-row'>
+                        <span className='compare-name'>
+                          <span className='compare-swatch' style={{ background: HOTEL_COLORS[s.hotel] }} aria-hidden='true' />
+                          {s.hotel}
+                        </span>
+                        <span className={`breakdown-value ${f.valueClass || ''}`}>{f.value}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className={`breakdown-value ${figure.valueClass || ''}`}>{figure.value}</span>
+              )}
+            </BreakdownItem>
+          );
+        })}
       </div>
 
       {activeChart && (
         <ChartModal
-          daily={summary.daily}
+          series={series}
           chartType={activeChart}
           onClose={() => setActiveChart(null)}
         />

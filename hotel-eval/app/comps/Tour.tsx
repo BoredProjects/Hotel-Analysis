@@ -72,10 +72,15 @@ const STEPS: TourStep[] = [
     onNext: () => click('chart-close'),
   },
   {
+    target: 'compare-button',
+    title: 'Compare the hotels',
+    body: 'Choose Compare both to see the two hotels side by side: each card shows both values, and the charts draw both hotels on the same axes.',
+    onBack: () => click('metric-bookings'),
+  },
+  {
     target: 'tour-button',
     title: 'You’re all set',
-    body: 'Try the other hotel, or open the Cancellations and Room Mismatch charts. You can replay this tour any time with this button.',
-    onBack: () => click('metric-bookings'),
+    body: 'Try the other hotel, the comparison, or the Cancellations and Room Mismatch charts. You can replay this tour any time with this button.',
   },
 ];
 
