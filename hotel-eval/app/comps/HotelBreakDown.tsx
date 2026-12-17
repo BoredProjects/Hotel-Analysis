@@ -35,9 +35,11 @@ interface BreakdownItemProps {
   value: string | number;
   valueClass?: string;
   onClick?: () => void;
+  /** Marker the guided tour uses to find this card. */
+  tourId?: string;
 }
 
-function BreakdownItem({ label, value, valueClass, onClick }: BreakdownItemProps) {
+function BreakdownItem({ label, value, valueClass, onClick, tourId }: BreakdownItemProps) {
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
   const hasChart = !!chartMap[label];
 
@@ -52,6 +54,7 @@ function BreakdownItem({ label, value, valueClass, onClick }: BreakdownItemProps
   return (
     <div
       className={`breakdown-item ${hasChart ? 'breakdown-item-clickable' : ''}`}
+      data-tour={tourId}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setTooltipPos(null)}
       onClick={hasChart ? onClick : undefined}
@@ -132,9 +135,9 @@ export default function HotelBreakdown({ selected, hotelName }: HotelBreakdownPr
     <>
       <div className='breakdown-grid'>
         <BreakdownItem label='Hotel' value={hotelName} />
-        <BreakdownItem label='Total Bookings' value={totalBookings.toLocaleString()} valueClass='highlight-blue' onClick={() => setActiveChart('bookings')} />
+        <BreakdownItem label='Total Bookings' value={totalBookings.toLocaleString()} valueClass='highlight-blue' onClick={() => setActiveChart('bookings')} tourId='metric-bookings' />
         <BreakdownItem label='Cancellations' value={`${canceledBookings.toLocaleString()} (${cancellationRate}%)`} valueClass={cancellationColor} onClick={() => setActiveChart('cancellations')} />
-        <BreakdownItem label='Total Revenue' value={`$${Number(totalRevenue).toLocaleString()}`} valueClass='highlight-green' />
+        <BreakdownItem label='Total Revenue' value={`$${Number(totalRevenue).toLocaleString()}`} valueClass='highlight-green' tourId='metric-revenue' />
         <BreakdownItem label='Avg Daily Rate' value={`$${avgADR}`} />
         <BreakdownItem label='Avg Lead Time' value={`${avgLeadTime} days`} />
         <BreakdownItem label='Repeat Guest Rate' value={`${repeatGuestRate}%`} />

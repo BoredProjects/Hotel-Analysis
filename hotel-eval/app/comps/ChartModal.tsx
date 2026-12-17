@@ -176,8 +176,8 @@ export default function ChartModal({ selected, chartType, onClose }: ChartModalP
   return (
     <div className='modal-overlay' onClick={onClose}>
       <div className='modal-content' onClick={e => e.stopPropagation()} style={{ position: 'relative' }}>
-        <button className='modal-close' onClick={onClose} aria-label='Close chart'>✕</button>
-        <div className='toggle-container'>
+        <button className='modal-close' onClick={onClose} aria-label='Close chart' data-tour='chart-close'>✕</button>
+        <div className='toggle-container' data-tour='chart-toggle'>
           <button
             className={`toggle-btn ${view === 'days' ? 'toggle-active' : ''}`}
             onClick={() => setView('days')}
@@ -191,7 +191,7 @@ export default function ChartModal({ selected, chartType, onClose }: ChartModalP
             Months
           </button>
         </div>
-        <canvas ref={canvasRef} />
+        <canvas ref={canvasRef} data-tour='chart' />
       </div>
     </div>
   );

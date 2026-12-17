@@ -426,3 +426,168 @@ body {
   border-color: #3b82f6;
   color: white;
 }
+
+/* ---------- Guided tour ---------- */
+
+.tour-launch {
+  margin-left: auto;
+  padding: 0.45rem 1rem;
+  border: 1px solid #334155;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #94a3b8;
+  cursor: pointer;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.tour-launch:hover {
+  border-color: #3b82f6;
+  color: white;
+}
+
+/* Above the chart modal (100), below the figure hover descriptions (9999). */
+.tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+/* Centered steps: dim everything and block clicks so the card is read first. */
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.7);
+  pointer-events: auto;
+}
+
+/* Targeted steps: the huge shadow dims everything except the highlighted hole.
+   It does not block the pointer, so visitors can hover and click the target. */
+.tour-spotlight {
+  position: fixed;
+  border-radius: 12px;
+  outline: 2px solid #3b82f6;
+  box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.7);
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+
+.tour-card {
+  position: fixed;
+  pointer-events: auto;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem 1rem;
+  color: #e2e8f0;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  transition: top 0.25s ease, left 0.25s ease;
+}
+
+.tour-progress {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 0.75rem;
+}
+
+.tour-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #334155;
+  transition: all 0.2s ease;
+}
+
+.tour-dot-active {
+  width: 18px;
+  background: #3b82f6;
+}
+
+.tour-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: white;
+  margin-bottom: 0.4rem;
+}
+
+.tour-body {
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: #94a3b8;
+}
+
+.tour-waiting {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: #64748b;
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.tour-nav {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.tour-skip {
+  background: none;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.8rem;
+  padding: 0;
+}
+
+.tour-skip:hover {
+  color: #e2e8f0;
+}
+
+.tour-btn {
+  padding: 0.4rem 0.95rem;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #94a3b8;
+  cursor: pointer;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.tour-btn:hover:not(:disabled) {
+  border-color: #3b82f6;
+  color: white;
+}
+
+.tour-btn-primary {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: white;
+}
+
+.tour-btn-primary:hover:not(:disabled) {
+  background: #2563eb;
+}
+
+.tour-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight,
+  .tour-card,
+  .tour-dot {
+    transition: none;
+  }
+}

@@ -1,12 +1,14 @@
 'use client'
 
 import './stylesheets/page.css'
-import { useState, useRef } from 'react'
+import Tour from './comps/Tour'
+import { useState, useRef, useEffect } from 'react'
 import { Hotel } from './types'
 import HotelBreakdown from './comps/HotelBreakDown'
 import { ClipLoader } from 'react-spinners'
 
 const HOTEL_TYPES = ['City Hotel', 'Resort Hotel'];
+const TOUR_SEEN_KEY = 'hotel-dashboard-tour-seen';
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
 export default function Home() {
@@ -19,6 +21,29 @@ export default function Home() {
   const cache = useRef<Record<string, Hotel[]>>({});
   // Ignore responses for a property the user has already clicked away from.
   const latestRequest = useRef<string | null>(null);
+
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // Start the tour automatically on a visitor's first visit.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (!localStorage.getItem(TOUR_SEEN_KEY)) setTourOpen(true);
+      } catch {
+        // localStorage unavailable (e.g. blocked cookies): skip auto-start.
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const closeTour = () => {
+    setTourOpen(false);
+    try {
+      localStorage.setItem(TOUR_SEEN_KEY, '1');
+    } catch {
+      // Ignore: the tour will just auto-start again next visit.
+    }
+  };
 
   const loadHotel = async (hotelType: string) => {
     setSelectedHotel(hotelType);
@@ -59,17 +84,21 @@ export default function Home() {
           <div className='dashboard-title'>Hotel Analytics Dashboard</div>
           <div className='dashboard-subtitle'>Performance overview · 2015–2017</div>
         </div>
+        <button className='tour-launch' data-tour='tour-button' onClick={() => setTourOpen(true)}>
+          Take the tour
+        </button>
       </div>
 
       <div className='content-container'>
         <div className='list-row'>
 
-          <div className='list-container'>
+          <div className='list-container' data-tour='properties'>
             <div className='panel-header'>Properties</div>
             <div className='list'>
               {HOTEL_TYPES.map(hotelType => (
                 <button
                   key={hotelType}
+                  data-tour={hotelType === HOTEL_TYPES[0] ? 'first-hotel' : undefined}
                   className={`list-item-button ${selectedHotel === hotelType ? 'selected' : ''}`}
                   onClick={() => loadHotel(hotelType)}
                 >
@@ -82,7 +111,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className='list-container'>
+          <div className='list-container' data-tour='breakdown'>
             <div className='panel-header'>
               {selectedHotel ? `${selectedHotel} — Breakdown` : 'Hotel Breakdown'}
             </div>
@@ -108,6 +137,8 @@ export default function Home() {
 
         </div>
       </div>
+
+      {tourOpen && <Tour onClose={closeTour} />}
     </div>
   );
 }
