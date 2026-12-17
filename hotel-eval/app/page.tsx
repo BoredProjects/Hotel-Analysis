@@ -3,7 +3,7 @@
 import './stylesheets/page.css'
 import Tour from './comps/Tour'
 import { useState, useRef, useEffect } from 'react'
-import { Hotel } from './types'
+import { HotelSummary } from './types'
 import HotelBreakdown from './comps/HotelBreakDown'
 import { ClipLoader } from 'react-spinners'
 
@@ -13,12 +13,12 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
 export default function Home() {
   const [selectedHotel, setSelectedHotel] = useState<string | null>(null);
-  const [hotelData, setHotelData] = useState<Hotel[]>([]);
+  const [summary, setSummary] = useState<HotelSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Cache each property's rows so switching back and forth doesn't refetch.
-  const cache = useRef<Record<string, Hotel[]>>({});
+  const cache = useRef<Record<string, HotelSummary>>({});
   // Ignore responses for a property the user has already clicked away from.
   const latestRequest = useRef<string | null>(null);
 
@@ -52,20 +52,20 @@ export default function Home() {
 
     const cached = cache.current[hotelType];
     if (cached) {
-      setHotelData(cached);
+      setSummary(cached);
       setLoading(false);
       return;
     }
 
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/getHotelData?hotel=${encodeURIComponent(hotelType)}`);
+      const res = await fetch(`${API_URL}/api/hotelSummary?hotel=${encodeURIComponent(hotelType)}`);
       if (!res.ok) {
         throw new Error(`Server responded with status ${res.status}`);
       }
-      const data: Hotel[] = await res.json();
+      const data: HotelSummary = await res.json();
       cache.current[hotelType] = data;
-      if (latestRequest.current === hotelType) setHotelData(data);
+      if (latestRequest.current === hotelType) setSummary(data);
     } catch (err) {
       console.error('Error fetching hotel data:', err);
       if (latestRequest.current === hotelType) {
@@ -127,8 +127,8 @@ export default function Home() {
                     Retry
                   </button>
                 </div>
-              ) : selectedHotel ? (
-                <HotelBreakdown selected={hotelData} hotelName={selectedHotel} />
+              ) : summary && summary.hotel === selectedHotel ? (
+                <HotelBreakdown summary={summary} />
               ) : (
                 <p className='placeholder-text'>Select a property to view its analytics</p>
               )}

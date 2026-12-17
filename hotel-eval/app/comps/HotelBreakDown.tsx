@@ -1,13 +1,15 @@
 'use client'
 
-import { Hotel } from '../types'
+import { HotelSummary } from '../types'
 import { useState } from 'react'
 import ChartModal, { type ChartType } from './ChartModal'
 
 interface HotelBreakdownProps {
-  selected: Hotel[];
-  hotelName: string;
+  summary: HotelSummary;
 }
+
+const TOOLTIP_HALF_WIDTH = 100; // .tooltip is 200px wide
+const percent = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
 
 const descriptions: Record<string, string> = {
   'Hotel': 'The name of the hotel property.',
@@ -45,8 +47,12 @@ function BreakdownItem({ label, value, valueClass, onClick, tourId }: BreakdownI
 
   const handleMouseEnter = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
+    // Keep the description on screen when the card is near a window edge (e.g. on phones).
+    const centerX = rect.left + rect.width / 2;
+    const minX = TOOLTIP_HALF_WIDTH + 8;
+    const maxX = window.innerWidth - TOOLTIP_HALF_WIDTH - 8;
     setTooltipPos({
-      x: rect.left + rect.width / 2,
+      x: Math.min(Math.max(centerX, minX), Math.max(minX, maxX)),
       y: rect.top - 8,
     });
   };
@@ -79,70 +85,42 @@ function BreakdownItem({ label, value, valueClass, onClick, tourId }: BreakdownI
   );
 }
 
-export default function HotelBreakdown({ selected, hotelName }: HotelBreakdownProps) {
+export default function HotelBreakdown({ summary }: HotelBreakdownProps) {
   const [activeChart, setActiveChart] = useState<ChartType | null>(null);
 
-  if (!selected || selected.length === 0) return <p className='placeholder-text'>No data available</p>;
+  if (summary.totalBookings === 0) return <p className='placeholder-text'>No data available</p>;
 
-  const totalBookings = selected.length;
-  const canceledBookings = selected.filter(h => h.is_canceled === 1).length;
-  const cancellationRate = ((canceledBookings / totalBookings) * 100).toFixed(1);
+  // All figures are calculated on the server; this component only formats them.
+  const cancellationNum = percent(summary.canceledBookings, summary.totalBookings);
+  const cancellationRate = cancellationNum.toFixed(1);
+  const repeatGuestRate = percent(summary.repeatGuests, summary.totalBookings).toFixed(1);
+  const mismatchNum = percent(summary.roomMismatches, summary.totalBookings);
+  const roomUpgradeRate = mismatchNum.toFixed(1);
 
-  // Revenue and ADR both cover only stays that actually happened.
-  const completedStays = selected.filter(h => h.is_canceled === 0);
-  const avgADR = completedStays.length > 0
-    ? (completedStays.reduce((sum, h) => sum + h.adr, 0) / completedStays.length).toFixed(2)
-    : '0.00';
+  const totalRevenue = Number(summary.totalRevenue.toFixed(2)).toLocaleString();
+  const avgADR = summary.avgADR.toFixed(2);
+  const avgLeadTime = summary.avgLeadTime.toFixed(0);
+  const avgSpecialRequests = summary.avgSpecialRequests.toFixed(1);
+  const avgParkingSpaces = summary.avgParkingSpaces.toFixed(2);
 
-  const totalRevenue = completedStays
-    .reduce((sum, h) => {
-      const nights = h.stays_in_week_nights + h.stays_in_weekend_nights;
-      return sum + h.adr * nights;
-    }, 0).toFixed(2);
+  const topChannel = summary.topChannel ? `${summary.topChannel.name} (${summary.topChannel.count})` : '—';
+  const topCountries = summary.topCountries.map(c => `${c.name} (${c.count})`).join(', ') || '—';
 
-  const avgLeadTime = (selected.reduce((sum, h) => sum + h.lead_time, 0) / totalBookings).toFixed(0);
-  const repeatGuests = selected.filter(h => h.is_repeated_guest === 1).length;
-  const repeatGuestRate = ((repeatGuests / totalBookings) * 100).toFixed(1);
-  const roomMismatches = selected.filter(h => h.reserved_room_type !== h.assigned_room_type).length;
-  const roomUpgradeRate = ((roomMismatches / totalBookings) * 100).toFixed(1);
-
-  const channelCounts = selected.reduce((acc, h) => {
-    acc[h.distribution_channel] = (acc[h.distribution_channel] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-  const topChannel = Object.entries(channelCounts).sort((a, b) => b[1] - a[1])[0];
-
-  const countryCounts = selected.reduce((acc, h) => {
-    acc[h.country] = (acc[h.country] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-  const topCountries = Object.entries(countryCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([country, count]) => `${country} (${count})`)
-    .join(', ');
-
-  const avgSpecialRequests = (selected.reduce((sum, h) => sum + h.total_of_special_requests, 0) / totalBookings).toFixed(1);
-  const avgParkingSpaces = (selected.reduce((sum, h) => sum + h.required_car_parking_spaces, 0) / totalBookings).toFixed(2);
-
-  const cancellationNum = parseFloat(cancellationRate);
   const cancellationColor = cancellationNum > 35 ? 'highlight-red' : cancellationNum > 20 ? '' : 'highlight-green';
-
-  const mismatchNum = parseFloat(roomUpgradeRate);
   const mismatchColor = mismatchNum > 25 ? 'highlight-red' : '';
 
   return (
     <>
       <div className='breakdown-grid'>
-        <BreakdownItem label='Hotel' value={hotelName} />
-        <BreakdownItem label='Total Bookings' value={totalBookings.toLocaleString()} valueClass='highlight-blue' onClick={() => setActiveChart('bookings')} tourId='metric-bookings' />
-        <BreakdownItem label='Cancellations' value={`${canceledBookings.toLocaleString()} (${cancellationRate}%)`} valueClass={cancellationColor} onClick={() => setActiveChart('cancellations')} />
-        <BreakdownItem label='Total Revenue' value={`$${Number(totalRevenue).toLocaleString()}`} valueClass='highlight-green' tourId='metric-revenue' />
+        <BreakdownItem label='Hotel' value={summary.hotel} />
+        <BreakdownItem label='Total Bookings' value={summary.totalBookings.toLocaleString()} valueClass='highlight-blue' onClick={() => setActiveChart('bookings')} tourId='metric-bookings' />
+        <BreakdownItem label='Cancellations' value={`${summary.canceledBookings.toLocaleString()} (${cancellationRate}%)`} valueClass={cancellationColor} onClick={() => setActiveChart('cancellations')} />
+        <BreakdownItem label='Total Revenue' value={`$${totalRevenue}`} valueClass='highlight-green' tourId='metric-revenue' />
         <BreakdownItem label='Avg Daily Rate' value={`$${avgADR}`} />
         <BreakdownItem label='Avg Lead Time' value={`${avgLeadTime} days`} />
         <BreakdownItem label='Repeat Guest Rate' value={`${repeatGuestRate}%`} />
         <BreakdownItem label='Room Mismatch Rate' value={`${roomUpgradeRate}%`} valueClass={mismatchColor} onClick={() => setActiveChart('mismatch')} />
-        <BreakdownItem label='Top Channel' value={`${topChannel[0]} (${topChannel[1]})`} />
+        <BreakdownItem label='Top Channel' value={topChannel} />
         <BreakdownItem label='Top Countries' value={topCountries} />
         <BreakdownItem label='Avg Special Requests' value={avgSpecialRequests} />
         <BreakdownItem label='Avg Parking Spaces' value={avgParkingSpaces} />
@@ -150,7 +128,7 @@ export default function HotelBreakdown({ selected, hotelName }: HotelBreakdownPr
 
       {activeChart && (
         <ChartModal
-          selected={selected}
+          daily={summary.daily}
           chartType={activeChart}
           onClose={() => setActiveChart(null)}
         />

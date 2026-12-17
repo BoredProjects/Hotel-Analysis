@@ -16,7 +16,7 @@ body {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
-  width: 100vw;
+  width: 100%;
   background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
   padding: 2rem;
 }
@@ -589,5 +589,93 @@ body {
   .tour-card,
   .tour-dot {
     transition: none;
+  }
+}
+
+/* ---------- Responsive layout ---------- */
+
+.breakdown-value {
+  overflow-wrap: anywhere;
+}
+
+/* Tablets and small laptops */
+@media (max-width: 1024px) {
+  .dashboard-header,
+  .content-container {
+    width: 94%;
+  }
+
+  .breakdown-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .modal-content {
+    width: 85%;
+  }
+}
+
+/* Phones: stack the panels and let the page scroll instead of the panels. */
+@media (max-width: 768px) {
+  .page-container {
+    justify-content: flex-start;
+    padding: 1.25rem 0.75rem;
+  }
+
+  .dashboard-header,
+  .content-container {
+    width: 100%;
+  }
+
+  .dashboard-header {
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+
+  .dashboard-title {
+    font-size: 1.35rem;
+  }
+
+  .list-row {
+    flex-direction: column;
+    height: auto;
+    gap: 1rem;
+  }
+
+  .list-container:first-child {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* The two property buttons sit side by side. */
+  .list-container:first-child .list {
+    flex-direction: row;
+  }
+
+  .list-container:first-child .list-item-button {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .list-container:last-child .list {
+    overflow: visible;
+    min-height: 260px;
+  }
+
+  .modal-content {
+    width: 96%;
+    max-height: 92vh;
+    overflow-y: auto;
+    padding: 3rem 0.75rem 1rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .breakdown-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hotel-btn-sub {
+    display: none;
   }
 }

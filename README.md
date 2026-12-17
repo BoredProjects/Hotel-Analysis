@@ -33,4 +33,7 @@ Analytics dashboard for hotel booking data (City Hotel and Resort Hotel, 2015–
 
 ## API
 
-`GET /api/getHotelData?hotel=<City Hotel|Resort Hotel>` returns the bookings for one property. Without `hotel`, it returns all bookings. Only the columns the dashboard uses are returned. Guest personal data (name, email, phone number, card number) is never sent.
+- `GET /api/hotelSummary?hotel=<City Hotel|Resort Hotel>` is what the dashboard uses. It returns every figure for one property plus per-day counts for the charts, all calculated in SQL. The response is a few KB instead of every booking. The server keeps each summary in memory for an hour and loads both at startup, so the first visitor doesn't wait.
+- `GET /api/getHotelData?hotel=<City Hotel|Resort Hotel>` returns the raw bookings for one property, or all bookings without `hotel`.
+
+Neither endpoint ever returns guest personal data (name, email, phone number, card number).
