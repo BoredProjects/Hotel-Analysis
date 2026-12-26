@@ -746,4 +746,10 @@ body {
   .hotel-btn-sub {
     display: none;
   }
+
+  /* Three buttons share the row, so give the names more room. */
+  .list-container:first-child .list-item-button {
+    padding: 0.75rem 0.6rem;
+    gap: 0.5rem;
+  }
 }

@@ -46,7 +46,7 @@ const dateTime = (date: string) => Date.parse(`${date}T00:00:00Z`);
 // Keys are 'YYYY-MM-DD' (days) or 'YYYY-MM' (months). All dates are handled in UTC.
 const toKey = (time: number, view: View) => new Date(time).toISOString().slice(0, view === 'days' ? 10 : 7);
 
-function formatKey(key: string, view: View): string {
+export function formatKey(key: string, view: View): string {
   const date = new Date(view === 'days' ? `${key}T00:00:00Z` : `${key}-01T00:00:00Z`);
   return date.toLocaleDateString('en-US', {
     timeZone: 'UTC',
@@ -61,7 +61,7 @@ function formatKey(key: string, view: View): string {
  * from the first to the last arrival in any series. Periods with no bookings
  * are included as 0, so the x-axis is evenly spaced in time.
  */
-function buildSeries(series: ChartSeries[], chartType: ChartType, view: View) {
+export function buildSeries(series: ChartSeries[], chartType: ChartType, view: View) {
   const { field } = CHART_META[chartType];
   let min = Infinity;
   let max = -Infinity;
@@ -139,8 +139,9 @@ export default function ChartModal({ series, chartType, onClose }: ChartModalPro
   const { keys, values } = useMemo(() => buildSeries(series, chartType, view), [series, chartType, view]);
 
   // Keyboard behaviour of a dialog: focus moves in on open and back on close,
-  // Esc closes, and Tab stays inside. While the guided tour is open, the tour
-  // handles Esc and Tab instead, so its buttons stay reachable.
+  // Esc closes, and Tab stays inside. While the guided tour is open it keeps
+  // the focus and handles Esc, so pressing Enter moves the tour along instead
+  // of closing the chart.
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -148,7 +149,7 @@ export default function ChartModal({ series, chartType, onClose }: ChartModalPro
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
+    if (!document.querySelector('.tour-card')) closeRef.current?.focus();
 
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('.tour-card')) return;

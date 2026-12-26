@@ -156,7 +156,7 @@ export default function Home() {
               ) : error ? (
                 <div className='error-container' role='alert'>
                   <p className='error-text'>{error}</p>
-                  <button className='retry-button' onClick={() => selection && select(selection)}>
+                  <button className='retry-button' data-tour='retry-button' onClick={() => selection && select(selection)}>
                     Retry
                   </button>
                 </div>

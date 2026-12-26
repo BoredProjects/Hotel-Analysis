@@ -17,6 +17,8 @@ interface TourStep {
   target?: string;
   /** data-tour id that must exist before Next is enabled (e.g. data loaded). */
   waitFor?: string;
+  /** This step is about the open chart: if the visitor closes it, move on. */
+  needsChart?: boolean;
   /** Runs when the user clicks Next on this step. */
   onNext?: () => void;
   /** Runs when the user clicks Back on this step. */
@@ -60,13 +62,14 @@ const STEPS: TourStep[] = [
   },
   {
     target: 'chart',
-    waitFor: 'chart',
+    needsChart: true,
     title: 'Reading the chart',
     body: 'Each point is the number of bookings arriving on that day. Move your cursor across the chart to see the exact date and count.',
     onBack: () => click('chart-close'),
   },
   {
     target: 'chart-toggle',
+    needsChart: true,
     title: 'Days or months',
     body: 'Switch to Months to smooth out the day-to-day noise and see the seasonal pattern more clearly.',
     onNext: () => click('chart-close'),
@@ -121,8 +124,10 @@ export default function Tour({ onClose }: { onClose: () => void }) {
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
   const [ready, setReady] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const cardRef = useRef<HTMLDivElement>(null);
+  const primaryRef = useRef<HTMLButtonElement>(null);
   const scrolledStep = useRef<number | null>(null);
 
   const step = STEPS[index];
@@ -133,6 +138,10 @@ export default function Tour({ onClose }: { onClose: () => void }) {
   // chart modal opening, and layout shifts that fire no event.
   useEffect(() => {
     const measure = () => {
+      if (step.needsChart && !find('chart')) {
+        setIndex(STEPS.findIndex((s, i) => i > index && !s.needsChart));
+        return;
+      }
       const el = step.target ? find(step.target) : null;
       let next: Rect | null = null;
       if (el) {
@@ -146,7 +155,9 @@ export default function Tour({ onClose }: { onClose: () => void }) {
         }
       }
       setRect(prev => (sameRect(prev, next) ? prev : next));
-      setReady(!step.waitFor || !!find(step.waitFor));
+      const isReady = !step.waitFor || !!find(step.waitFor);
+      setReady(isReady);
+      setLoadFailed(!isReady && !!find('retry-button'));
       const h = cardRef.current?.offsetHeight ?? 0;
       setCardHeight(prev => (prev === h ? prev : h));
     };
@@ -163,12 +174,24 @@ export default function Tour({ onClose }: { onClose: () => void }) {
     };
   }, [step, index]);
 
+  // Keep keyboard focus on the main button, so Enter moves through the tour.
+  // Until it's measured the card is transparent rather than visibility: hidden,
+  // because browsers don't focus hidden buttons.
+  const canContinue = ready || loadFailed;
+  useEffect(() => {
+    if (canContinue) primaryRef.current?.focus({ preventScroll: true });
+  }, [canContinue, index]);
+
   const goNext = useCallback(() => {
+    if (loadFailed) {
+      click('retry-button');
+      return;
+    }
     if (!ready) return;
     if (isLast) return onClose();
     step.onNext?.();
     setIndex(i => i + 1);
-  }, [ready, isLast, onClose, step]);
+  }, [ready, loadFailed, isLast, onClose, step]);
 
   const goBack = useCallback(() => {
     if (isFirst) return;
@@ -205,7 +228,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
         role='dialog'
         aria-labelledby='tour-title'
         aria-describedby='tour-body'
-        style={{ top: card.top, left: card.left, width: card.width, visibility: cardHeight ? 'visible' : 'hidden' }}
+        style={{ top: card.top, left: card.left, width: card.width, opacity: cardHeight ? 1 : 0 }}
       >
         <div className='tour-progress' aria-label={`Step ${index + 1} of ${STEPS.length}`}>
           {STEPS.map((_, i) => (
@@ -214,7 +237,11 @@ export default function Tour({ onClose }: { onClose: () => void }) {
         </div>
         <h2 id='tour-title' className='tour-title'>{step.title}</h2>
         <p id='tour-body' className='tour-body'>{step.body}</p>
-        {!ready && <p className='tour-waiting'>Loading data…</p>}
+        {!ready && (
+          <p className='tour-waiting' role='status'>
+            {loadFailed ? 'The data didn’t load. The server may be starting up.' : 'Loading data…'}
+          </p>
+        )}
 
         <div className='tour-actions'>
           {!isLast && (
@@ -224,8 +251,8 @@ export default function Tour({ onClose }: { onClose: () => void }) {
             {!isFirst && (
               <button className='tour-btn' onClick={goBack}>Back</button>
             )}
-            <button className='tour-btn tour-btn-primary' onClick={goNext} disabled={!ready} autoFocus>
-              {isFirst ? 'Start tour' : isLast ? 'Finish' : 'Next'}
+            <button ref={primaryRef} className='tour-btn tour-btn-primary' onClick={goNext} disabled={!canContinue}>
+              {loadFailed ? 'Retry' : isFirst ? 'Start tour' : isLast ? 'Finish' : 'Next'}
             </button>
           </div>
         </div>

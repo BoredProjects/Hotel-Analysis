@@ -17,7 +17,7 @@ const descriptions: Record<string, string> = {
   'Total Bookings': 'The total number of booking records for this hotel, including both canceled and completed stays.',
   'Cancellations': 'The number of bookings that were canceled, along with the cancellation rate as a percentage of total bookings.',
   'Total Revenue': 'Estimated total revenue calculated by multiplying each booking\'s average daily rate by the number of nights stayed. Excludes canceled bookings.',
-  'Avg Daily Rate': 'The average amount charged per night across non-canceled bookings (the same bookings counted in Total Revenue). Known in the dataset as ADR.',
+  'Avg Daily Rate': 'The average amount earned per night sold: Total Revenue divided by the number of nights stayed. Excludes canceled bookings.',
   'Avg Lead Time': 'The average number of days between when a booking was made and the actual arrival date. Higher values suggest guests plan further in advance.',
   'Repeat Guest Rate': 'The percentage of bookings made by guests who have stayed at this hotel before. A higher rate indicates stronger customer loyalty.',
   'Room Mismatch Rate': 'The percentage of bookings where the assigned room type differed from the reserved room type. Can indicate overbooking or upgrades.',
@@ -45,7 +45,7 @@ interface Figure {
 }
 
 /** Formats a hotel's summary into the figures shown on the cards, in display order. */
-function figuresFor(s: HotelSummary): Figure[] {
+export function figuresFor(s: HotelSummary): Figure[] {
   const cancellationRate = percent(s.canceledBookings, s.totalBookings);
   const mismatchRate = percent(s.roomMismatches, s.totalBookings);
 
@@ -88,7 +88,7 @@ function BreakdownItem({ label, onOpenChart, tourId, children }: BreakdownItemPr
   const description = descriptions[label];
   const hasChart = !!onOpenChart;
 
-  // Shown on hover and on keyboard focus.
+  // Shown on hover, and on focus for keyboard users.
   const showTooltip = (el: HTMLElement) => {
     const rect = el.getBoundingClientRect();
     // Keep the description on screen when the card is near a window edge (e.g. on phones).
@@ -113,7 +113,11 @@ function BreakdownItem({ label, onOpenChart, tourId, children }: BreakdownItemPr
             onOpenChart();
           }
         },
-        onFocus: (e: React.FocusEvent<HTMLDivElement>) => showTooltip(e.currentTarget),
+        onFocus: (e: React.FocusEvent<HTMLDivElement>) => {
+          // Closing a chart returns focus here. For mouse users that shouldn't
+          // bring the description back, as nothing would then hide it.
+          if (e.currentTarget.matches(':focus-visible')) showTooltip(e.currentTarget);
+        },
         onBlur: () => setTooltipPos(null),
       }
     : {};

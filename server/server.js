@@ -6,7 +6,6 @@ require('dotenv').config();
 
 const app = express();
 app.use(cors());
-app.use(express.json());
 
 const pool = new Pool({
   user: process.env.DB_USER,
@@ -14,53 +13,29 @@ const pool = new Pool({
   database: process.env.DB_NAME,
   password: process.env.DB_PASSWORD,
   port: process.env.DB_PORT,
+  connectionTimeoutMillis: 5000,  // fail fast if DB unreachable
+  idleTimeoutMillis: 30000,       // release idle connections after 30s
+  max: 10,                        // max pool size
+});
+
+// pg reports a dropped idle connection (e.g. a database restart) as an 'error'
+// event on the pool. Without a listener, Node would exit. The pool discards the
+// connection and opens a new one when it's next needed.
+pool.on('error', err => console.error('Idle database connection lost:', err.message));
+
+// Health check — Railway and uptime monitors can ping this to keep the
+// server warm and avoid cold-start delays on the main endpoint
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok' });
 });
 
 const HOTEL_TYPES = ['City Hotel', 'Resort Hotel'];
 
-// Only the columns the dashboard uses. Guest personal data (name, email,
-// phone-number, credit_card) is deliberately never sent to the client.
-// adr is cast to float8 so pg returns a JS number even if the column is NUMERIC.
-const COLUMNS = `
-  hotel,
-  is_canceled,
-  adr::float8 AS adr,
-  stays_in_week_nights,
-  stays_in_weekend_nights,
-  lead_time,
-  is_repeated_guest,
-  reserved_room_type,
-  assigned_room_type,
-  distribution_channel,
-  country,
-  total_of_special_requests,
-  required_car_parking_spaces,
-  arrival_date_year,
-  arrival_date_month,
-  arrival_date_day_of_month
-`;
-
-app.get('/api/getHotelData', async (req, res) => {
-  const { hotel } = req.query;
-
-  if (hotel !== undefined && !HOTEL_TYPES.includes(hotel)) {
-    return res.status(400).json({ error: `Unknown hotel. Expected one of: ${HOTEL_TYPES.join(', ')}` });
-  }
-
-  try {
-    const result = hotel
-      ? await pool.query(`SELECT ${COLUMNS} FROM "hotelData" WHERE hotel = $1`, [hotel])
-      : await pool.query(`SELECT ${COLUMNS} FROM "hotelData"`);
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  }
-});
-
 // ---------- Summary endpoint ----------
 // Everything the dashboard shows for one hotel, calculated in SQL: the headline
-// figures plus per-day counts for the charts. A few KB instead of every booking.
+// figures plus per-day counts for the charts. Only totals leave the server;
+// individual bookings never do.
+// ADR is the industry definition: revenue divided by nights sold.
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -71,7 +46,10 @@ const SUMMARY_SQL = `
     COUNT(*) FILTER (WHERE is_canceled = 0)::int                 AS completed_stays,
     COALESCE(SUM(adr::float8 * (stays_in_week_nights + stays_in_weekend_nights))
              FILTER (WHERE is_canceled = 0), 0)::float8          AS total_revenue,
-    COALESCE(AVG(adr::float8) FILTER (WHERE is_canceled = 0), 0)::float8 AS avg_adr,
+    COALESCE(SUM(adr::float8 * (stays_in_week_nights + stays_in_weekend_nights))
+               FILTER (WHERE is_canceled = 0)
+             / NULLIF(SUM(stays_in_week_nights + stays_in_weekend_nights)
+               FILTER (WHERE is_canceled = 0), 0), 0)::float8    AS avg_adr,
     COALESCE(AVG(lead_time), 0)::float8                          AS avg_lead_time,
     COUNT(*) FILTER (WHERE is_repeated_guest = 1)::int           AS repeat_guests,
     COUNT(*) FILTER (WHERE reserved_room_type IS DISTINCT FROM assigned_room_type)::int AS room_mismatches,
@@ -167,16 +145,21 @@ app.get('/api/hotelSummary', async (req, res) => {
     res.set('Cache-Control', 'public, max-age=3600');
     res.json(summary);
   } catch (err) {
-    console.error(err);
+    console.error('Database error:', err);
     res.status(500).json({ error: 'Database error' });
   }
 });
 
-const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-  // Warm the cache so the first visitor doesn't wait for the queries.
-  for (const hotel of HOTEL_TYPES) {
-    getSummary(hotel).catch(err => console.error(`Couldn't preload summary for ${hotel}:`, err.message));
-  }
-});
+// Listen only when run directly, so tests can import the app without starting it.
+if (require.main === module) {
+  const PORT = process.env.PORT || 3001;
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+    // Warm the cache so the first visitor doesn't wait for the queries.
+    for (const hotel of HOTEL_TYPES) {
+      getSummary(hotel).catch(err => console.error(`Couldn't preload summary for ${hotel}:`, err.message));
+    }
+  });
+}
+
+module.exports = { app, pool, summaryCache };
